@@ -1,0 +1,63 @@
+# dsh-split-sessions
+
+A DeepSeek Harness (DSH) plugin that adds a **双栏会话 / Split sessions**
+entry to the sidebar. Its main page shows the two most recently updated
+ordinary conversations side by side.
+
+## Features
+
+- Each column is the shared DSH conversation content in its embedded form:
+  the chat transcript, streaming replies, composer, attachments, model and
+  permission controls, scrolling, and the rest of the normal conversation
+  behaviour all work independently in the two columns.
+- The column header's picker swaps that column to another session. Choosing
+  the session already shown in the other column swaps the two columns.
+- Each column has its own view tabs (对话 / 轨迹 / 技能): switching one
+  column's tab changes only that column's view.
+- **单栏打开 / Open single view** opens that column's session in the normal
+  conversation page.
+- **最近两个 / Latest two** resets the pair to the two most recent sessions.
+- Hidden subagent/side conversations and blank sessions are not selected as
+  the default pair.
+- The top stack is compact: the 双栏会话 heading and hint are omitted, the
+  pane header is 30px, and the view-tabs row is 24px. The two columns are
+  separated by a 10px almost-transparent divider.
+- The normal conversation title-bar actions (rename, fork, etc.) are not
+  duplicated inside the columns; use **单栏打开** for that full view.
+- The plugin does not save conversation data or send anything off the machine.
+
+## Requirements
+
+DeepSeek Harness `0.3.0-rc.5` (desktop/web composition). The manifest declares
+`engines.dsh: ^0.3.0-rc.5`.
+
+## Install
+
+Use **Plugins → add plugin** and enter the GitHub repository URL:
+
+```
+https://github.com/jackyu118719/dsh-split-sessions
+```
+
+Or from a DSH CLI profile:
+
+```sh
+dsh plugin --profile <profile> add https://github.com/jackyu118719/dsh-split-sessions
+```
+
+Enable **Split sessions / 双栏会话**, then open **双栏会话** from the sidebar.
+No configuration is required.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `cordis.patch.yml` | Inserts the bundle's one plugin row. |
+| `index.js` | Host half; no Host-side behaviour. |
+| `client.js` | Browser half: sidebar entry, split panel, session bindings and embedded conversation content. |
+| `locale/*.json` | Plugin Manager title and description. |
+| `icon.svg` | Plugin Manager artwork. |
+
+## Licence
+
+[MIT](./LICENSE)

@@ -1,0 +1,57 @@
+{
+  "name": "dsh-split-sessions",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A DeepSeek Harness plugin that shows the two most recently updated conversations side by side, each with a working composer and view tabs.",
+  "license": "MIT",
+  "author": "jackyu118719",
+  "homepage": "https://github.com/jackyu118719/dsh-split-sessions#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jackyu118719/dsh-split-sessions.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jackyu118719/dsh-split-sessions/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
+    "split-sessions",
+    "side-by-side"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}
