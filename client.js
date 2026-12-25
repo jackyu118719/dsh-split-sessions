@@ -27,7 +27,6 @@ window.__ModuleLoader__.load({
         entry: 'Split sessions',
         title: 'Split sessions',
         hint: 'The two most recently updated conversations, side by side.',
-        reset: 'Latest two',
         choose: 'Session shown in this column',
         single: 'Open single view',
         running: 'Running',
@@ -59,7 +58,6 @@ window.__ModuleLoader__.load({
         entry: '双栏会话',
         title: '双栏会话',
         hint: '最近更新的两个会话，左右并排显示。',
-        reset: '最近两个',
         choose: '这一栏显示的会话',
         single: '单栏打开',
         running: '运行中',
@@ -133,19 +131,6 @@ window.__ModuleLoader__.load({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dsh-split-sessions__reset {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
 .dsh-split-sessions__barEnd {
   display: flex;
   flex: none;
@@ -153,10 +138,6 @@ window.__ModuleLoader__.load({
   gap: 12px;
   min-width: 0;
 }
-@media (hover: hover) {
-  .dsh-split-sessions__reset:hover { background: var(--dsw-alias-bg-layer-2); }
-}
-.dsh-split-sessions__reset:focus-visible,
 .dsh-split-sessions__choose:focus-visible,
 .dsh-split-sessions__single:focus-visible,
 .dsh-split-sessions__tab:focus-visible {
@@ -596,8 +577,8 @@ window.__ModuleLoader__.load({
     /**
      * The new main page. It picks the current two most recently updated
      * ordinary sessions on entry; from then on they stay put until the user
-     * swaps a pane or presses “Latest two”. That stops streaming
-     * activity in one pane from silently turning the two columns upside down.
+     * swaps a pane. That stops streaming activity in one pane from silently
+     * turning the two columns upside down.
      */
     function SplitSessionsPanel(props) {
       const { t, useSessions, SessionProvider, renderSlot } = props
@@ -625,8 +606,6 @@ window.__ModuleLoader__.load({
         })
       }, [latest])
 
-      const resetToLatest = React.useCallback(() => { setPicked(null) }, [])
-
       const boundary = (index) => h(PaneBoundary, {
         key: index === 0 ? 'left' : 'right',
         index,
@@ -643,11 +622,6 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-split-sessions__bar' },
           h('div', { className: 'dsh-split-sessions__barEnd' },
             renderSlot('split-sessions.pagebar', {}),
-            h('button', {
-              type: 'button',
-              className: 'dsh-split-sessions__reset',
-              onClick: resetToLatest,
-            }, t('reset')),
           ),
         ),
         eligible.length === 0

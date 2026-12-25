@@ -20,7 +20,6 @@ ordinary conversations side by side.
   left of **单栏打开**. In the normal single-column conversation header the
   same toggle is placed directly left of the **更多操作** ellipsis. Both
   placements drive the stock session-panel state.
-- **最近两个 / Latest two** resets the pair to the two most recent sessions.
 - Hidden subagent/side conversations and blank sessions are not selected as
   the default pair.
 - The top stack is compact: the 双栏会话 heading and hint are omitted, the
