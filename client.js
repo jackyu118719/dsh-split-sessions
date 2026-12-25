@@ -1185,7 +1185,11 @@ window.__ModuleLoader__.load({
             && trigger.getAttribute('data-signed-out') === 'false'
             && trigger.querySelector('[data-avatar-status]') !== null
           if (!usable) {
-            if (current !== null) { current = null; setHost(null) }
+            if (current !== null) {
+              current.remove()
+              current = null
+              setHost(null)
+            }
             return
           }
           let candidate = trigger.querySelector('[data-dsh-deepseek-balance-host]')
@@ -1198,6 +1202,9 @@ window.__ModuleLoader__.load({
             candidate.style.minWidth = '0'
             trigger.appendChild(candidate)
           }
+          // React can put a re-created name label after an existing host when
+          // the sidebar expands again. Keep the badge after the name.
+          if (candidate !== trigger.lastElementChild) trigger.appendChild(candidate)
           if (candidate !== current) { current = candidate; setHost(candidate) }
         }
         sync()
