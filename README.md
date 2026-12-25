@@ -34,6 +34,11 @@ ordinary conversations side by side.
   Macintosh HD and attached volumes). It refreshes about once a second; upload
   speed is not shown. The Host samples locally and serves the snapshot from
   `GET /api/split-sessions/system-monitor`; nothing leaves the machine.
+- A small **DeepSeek balance** readout sits immediately to the right of the
+  signed-in account name at the bottom-left. It sums recharged and granted
+  wallets from the account balance API, uses the wallet currency symbol, and
+  refreshes every 10 minutes (with a first read on load). It is hidden while
+  the sidebar is a narrow icon rail or signed out.
 - Clock and performance display are part of this bundle. Separate
   `sidebar-clock` or `system-monitor` plugins are not required.
 - The plugin does not save conversation data or send anything off the machine.
@@ -66,7 +71,7 @@ No configuration is required.
 | --- | --- |
 | `cordis.patch.yml` | Inserts the bundle's one plugin row. |
 | `index.js` | Host half: local performance sampling and the `/api/split-sessions/system-monitor` JSON route. |
-| `client.js` | Browser half: sidebar entry, split panel, session bindings, embedded conversation content, centered clock, and graphical performance monitor. |
+| `client.js` | Browser half: sidebar entry, split panel, session bindings, embedded conversation content, centered clock, graphical performance monitor, and the DeepSeek balance badge beside the account name. |
 | `locale/*.json` | Plugin Manager title and description. |
 | `icon.svg` | Plugin Manager artwork. |
 

@@ -11,6 +11,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-split-sessions',
   factory(require) {
     const React = require('react')
+    const { createPortal } = require('react-dom')
     const h = React.createElement
 
     /** Locale namespace owned by this plugin. */
@@ -45,6 +46,13 @@ window.__ModuleLoader__.load({
         monitorLoading: 'Reading system stats…',
         monitorUnavailable: 'System stats unavailable',
         clockLabel: 'Current time',
+        balanceLabel: 'DeepSeek balance',
+        balanceLoading: 'loading…',
+        balanceSignedOut: 'not signed in',
+        balanceUnavailable: 'unavailable',
+        balanceRecharge: 'Recharged',
+        balanceBonus: 'Grant',
+        balanceUpdated: 'refreshes every 10 min',
       },
       zh: {
         entry: '双栏会话',
@@ -69,6 +77,13 @@ window.__ModuleLoader__.load({
         monitorLoading: '正在读取性能数据…',
         monitorUnavailable: '性能数据暂不可用',
         clockLabel: '当前时间',
+        balanceLabel: 'DeepSeek 余额',
+        balanceLoading: '读取中…',
+        balanceSignedOut: '未登录',
+        balanceUnavailable: '暂不可用',
+        balanceRecharge: '充值',
+        balanceBonus: '赠金',
+        balanceUpdated: '每 10 分钟刷新',
       },
     }
 
@@ -1062,6 +1077,180 @@ window.__ModuleLoader__.load({
       }, time))
     }
 
+
+    // ── Integrated DeepSeek account balance ─────────────────────────────────
+    const BALANCE_REFRESH_MS = 10 * 60 * 1000
+    const balanceListeners = new Set()
+    let balanceSnapshot = { status: 'loading' }
+    let balanceRequest = null
+    let balanceLastAttempt = 0
+
+    const getBalanceSnapshot = () => balanceSnapshot
+
+    function subscribeBalance(listener) {
+      balanceListeners.add(listener)
+      return () => balanceListeners.delete(listener)
+    }
+
+    function publishBalance(next) {
+      balanceSnapshot = next
+      for (const listener of [...balanceListeners]) listener()
+    }
+
+    function useBalanceSnapshot() {
+      return React.useSyncExternalStore(subscribeBalance, getBalanceSnapshot, getBalanceSnapshot)
+    }
+
+    function walletTotals(wallets) {
+      const totals = new Map()
+      if (!Array.isArray(wallets)) return totals
+      for (const wallet of wallets) {
+        const amount = Number(wallet?.balance)
+        if (!Number.isFinite(amount)) continue
+        const currency = typeof wallet.currency === 'string' ? wallet.currency : 'CNY'
+        totals.set(currency, (totals.get(currency) ?? 0) + amount)
+      }
+      return totals
+    }
+
+    function formatCurrencyAmount(amount, currency) {
+      const symbol = currency === 'CNY' ? '¥' : currency === 'USD' ? '$' : `${currency} `
+      if (!Number.isFinite(amount)) return '--'
+      if (amount === 0) return `${symbol}0.00`
+      if (Math.abs(amount) < 0.01) return amount < 0 ? `-${symbol}0.01` : `<${symbol}0.01`
+      const body = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      return `${amount < 0 ? '-' : ''}${symbol}${body}`
+    }
+
+    function formatWalletTotals(totals) {
+      const order = [...totals.keys()].sort((a, b) => (a === 'CNY' ? -1 : b === 'CNY' ? 1 : a.localeCompare(b)))
+      return order.map(currency => formatCurrencyAmount(totals.get(currency), currency)).join(' / ')
+    }
+
+    function addWalletTotals(target, source) {
+      for (const [currency, amount] of source) target.set(currency, (target.get(currency) ?? 0) + amount)
+    }
+
+    async function refreshDeepSeekBalance(ctx, t) {
+      if (balanceRequest !== null) return balanceRequest
+      balanceLastAttempt = Date.now()
+      balanceRequest = (async () => {
+        try {
+          const metadata = ctx.accountUi.clientMetadata(ctx.locale.getSnapshot().active)
+          const result = await ctx.remote.account.getBalance(metadata)
+          if (!result || result.ok !== true) throw new Error('DeepSeek balance request failed')
+          const value = result.value
+          if (value === null || value === undefined) {
+            publishBalance({ status: 'signedout' })
+            return
+          }
+          if (value.status !== 'ready') {
+            publishBalance({ status: 'error' })
+            return
+          }
+          const paid = walletTotals(value.value)
+          const bonus = walletTotals(value.bonusWallets)
+          const total = new Map(paid)
+          addWalletTotals(total, bonus)
+          publishBalance({
+            status: 'ready',
+            amountText: formatWalletTotals(total) || '¥0.00',
+            paidText: formatWalletTotals(paid) || '¥0.00',
+            bonusText: formatWalletTotals(bonus) || '¥0.00',
+            updatedAt: Date.now(),
+          })
+        } catch (error) {
+          console.error('[split-sessions] DeepSeek balance read failed', error)
+          publishBalance({ status: 'error' })
+        } finally {
+          balanceRequest = null
+        }
+      })()
+      return balanceRequest
+    }
+
+    /**
+     * Find the account launcher row (its two stable data attributes are set by
+     * the account menu) and append a small host directly after the visible
+     * name. The host is removed while the sidebar is a rail or signed out.
+     */
+    function useDeepSeekBalanceHost() {
+      const [host, setHost] = React.useState(null)
+      React.useEffect(() => {
+        let current = null
+        const sync = () => {
+          const trigger = document.querySelector('button[data-collapsed][data-signed-out]')
+          const usable = trigger !== null
+            && trigger.getAttribute('data-collapsed') === 'false'
+            && trigger.getAttribute('data-signed-out') === 'false'
+            && trigger.querySelector('[data-avatar-status]') !== null
+          if (!usable) {
+            if (current !== null) { current = null; setHost(null) }
+            return
+          }
+          let candidate = trigger.querySelector('[data-dsh-deepseek-balance-host]')
+          if (candidate === null) {
+            candidate = document.createElement('span')
+            candidate.setAttribute('data-dsh-deepseek-balance-host', '')
+            candidate.style.display = 'inline-flex'
+            candidate.style.alignItems = 'center'
+            candidate.style.flex = 'none'
+            candidate.style.minWidth = '0'
+            trigger.appendChild(candidate)
+          }
+          if (candidate !== current) { current = candidate; setHost(candidate) }
+        }
+        sync()
+        const observer = new MutationObserver(sync)
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-collapsed', 'data-signed-out'] })
+        const interval = window.setInterval(sync, 2000)
+        return () => {
+          observer.disconnect()
+          window.clearInterval(interval)
+          if (current !== null) current.remove()
+        }
+      }, [])
+      return host
+    }
+
+    const balanceLabelStyle = {
+      color: 'var(--dsw-alias-label-secondary)',
+      fontSize: '11px',
+      fontWeight: 500,
+      whiteSpace: 'nowrap',
+    }
+
+    const balanceAmountStyle = {
+      color: 'var(--dsw-alias-label-primary)',
+      fontSize: '12px',
+      fontWeight: 600,
+      fontVariantNumeric: 'tabular-nums',
+      whiteSpace: 'nowrap',
+    }
+
+    function DeepSeekBalance(props) {
+      const state = useBalanceSnapshot()
+      const host = useDeepSeekBalanceHost()
+      if (host === null) return null
+      const t = props.t
+      const text = state.status === 'ready'
+        ? state.amountText
+        : state.status === 'signedout'
+          ? t('balanceSignedOut')
+          : state.status === 'error' ? t('balanceUnavailable') : t('balanceLoading')
+      const detail = state.status === 'ready'
+        ? `${t('balanceRecharge')} ${state.paidText} · ${t('balanceBonus')} ${state.bonusText} · ${t('balanceUpdated')}`
+        : t('balanceLabel')
+      return createPortal(h('span', {
+        'data-dsh-deepseek-balance': '',
+        'data-balance-status': state.status,
+        'aria-label': `${t('balanceLabel')} ${text}`,
+        title: detail,
+        style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flex: 'none', whiteSpace: 'nowrap' },
+      }, h('span', { style: balanceLabelStyle }, t('balanceLabel')),
+        h('span', { style: balanceAmountStyle }, text)), host)
+    }
+
     function apply(ctx) {
       services = ctx
       ctx.effect(() => ctx.locale.register(NS, dictionaries), 'split-sessions: dictionaries')
@@ -1122,10 +1311,40 @@ window.__ModuleLoader__.load({
         order: 200,
         locale: NS,
       }, CenteredClock))
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'deepseek-balance',
+        order: 220,
+        locale: NS,
+      }, DeepSeekBalance))
+
+      ctx.effect(() => {
+        let stopped = false
+        let timer = 0
+        const tick = async () => {
+          if (stopped) return
+          await refreshDeepSeekBalance(ctx, t)
+          if (!stopped) timer = window.setTimeout(tick, BALANCE_REFRESH_MS)
+        }
+        void tick()
+        return () => {
+          stopped = true
+          window.clearTimeout(timer)
+        }
+      }, 'split-sessions: deepseek balance refresh')
+
+      ctx.on('account-ui/change', state => {
+        if (state?.view?.status === 'credential-stored' && balanceSnapshot.status !== 'ready') {
+          if (Date.now() - balanceLastAttempt > 30000) void refreshDeepSeekBalance(ctx, t)
+        } else if (state?.view?.status === 'signed-out' && balanceSnapshot.status !== 'signedout') {
+          publishBalance({ status: 'signedout' })
+        }
+      })
     }
 
     return {
-      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiConversation'],
+      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiConversation', 'remote', 'remote.account', 'accountUi'],
       apply,
     }
   },
