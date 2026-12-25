@@ -36,6 +36,15 @@ window.__ModuleLoader__.load({
         emptyHint: 'Start a conversation from the sidebar, then come back here.',
         unavailable: 'This session could not be opened.',
         views: 'Conversation views',
+        monitorLabel: 'System performance',
+        cpu: 'CPU',
+        memory: 'Memory',
+        disks: 'Disks',
+        downWindow: 'Download (last 24s)',
+        load: 'Load',
+        monitorLoading: 'Reading system stats…',
+        monitorUnavailable: 'System stats unavailable',
+        clockLabel: 'Current time',
       },
       zh: {
         entry: '双栏会话',
@@ -51,6 +60,15 @@ window.__ModuleLoader__.load({
         emptyHint: '先从侧边栏开始一次会话，再回来这里看看。',
         unavailable: '这个会话暂时无法打开。',
         views: '会话视图',
+        monitorLabel: '系统性能',
+        cpu: 'CPU',
+        memory: '内存',
+        disks: '磁盘',
+        downWindow: '下载（近 24 秒）',
+        load: '负载',
+        monitorLoading: '正在读取性能数据…',
+        monitorUnavailable: '性能数据暂不可用',
+        clockLabel: '当前时间',
       },
     }
 
@@ -607,6 +625,443 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // ── Integrated system monitor ────────────────────────────────────────────
+    /** How many one-second samples the download sparkline remembers. */
+    const HISTORY_LENGTH = 24
+
+    const monitorStyle = {
+      display: 'inline-flex',
+      flexDirection: 'column',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      gap: '2px',
+      minWidth: 0,
+      color: 'var(--dsw-alias-label-secondary)',
+      fontFamily: 'inherit',
+      fontSize: '12px',
+      fontWeight: 500,
+      fontVariantNumeric: 'tabular-nums',
+      letterSpacing: '0.01em',
+      lineHeight: '18px',
+      whiteSpace: 'nowrap',
+      userSelect: 'none',
+    }
+
+    const rowStyle = {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: '11px',
+      minWidth: 0,
+    }
+
+    const groupStyle = {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '5px',
+      minWidth: 0,
+    }
+
+    const valueStyle = {
+      color: 'var(--dsw-alias-label-primary)',
+      fontWeight: 600,
+    }
+
+    const formatPercent = (value) => typeof value === 'number' && Number.isFinite(value)
+      ? `${Math.round(value)}%`
+      : '--'
+
+    const formatRate = (value) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '--'
+      const units = ['B/s', 'KB/s', 'MB/s', 'GB/s']
+      let scaled = Math.max(0, value)
+      let unit = 0
+      while (scaled >= 1024 && unit < units.length - 1) {
+        scaled /= 1024
+        unit += 1
+      }
+      const digits = unit === 0 ? 0 : scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2
+      return `${scaled.toFixed(digits)} ${units[unit]}`
+    }
+
+    const formatBytes = (value) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '--'
+      const units = ['B', 'KB', 'MB', 'GB', 'TB']
+      let scaled = Math.max(0, value)
+      let unit = 0
+      while (scaled >= 1024 && unit < units.length - 1) {
+        scaled /= 1024
+        unit += 1
+      }
+      return `${scaled.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
+    }
+
+    const clampPercent = (value) => typeof value === 'number' && Number.isFinite(value)
+      ? Math.max(0, Math.min(100, value))
+      : null
+
+    function toneFor(percent) {
+      if (percent === null) return 'var(--dsw-alias-label-secondary)'
+      if (percent >= 90) return 'var(--dsw-alias-state-error-primary)'
+      if (percent >= 75) return 'var(--dsw-alias-state-warn-primary)'
+      return 'var(--dsw-alias-state-business-primary)'
+    }
+
+    /** A small circular gauge; the ring length is the percentage. */
+    function Gauge({ value }) {
+      const size = 20
+      const stroke = 2.4
+      const radius = (size - stroke) / 2
+      const center = size / 2
+      const circumference = 2 * Math.PI * radius
+      const percent = clampPercent(value)
+      return h('svg', {
+        width: size,
+        height: size,
+        viewBox: `0 0 ${size} ${size}`,
+        'aria-hidden': true,
+        focusable: 'false',
+        style: { flex: 'none', display: 'block' },
+      },
+      h('circle', {
+        cx: center,
+        cy: center,
+        r: radius,
+        fill: 'none',
+        stroke: 'var(--dsw-alias-border-l2)',
+        strokeWidth: stroke,
+      }),
+      percent !== null && h('circle', {
+        cx: center,
+        cy: center,
+        r: radius,
+        fill: 'none',
+        stroke: toneFor(percent),
+        strokeWidth: stroke,
+        strokeLinecap: 'round',
+        strokeDasharray: `${(circumference * percent / 100).toFixed(2)} ${circumference.toFixed(2)}`,
+        transform: `rotate(-90 ${center} ${center})`,
+      }))
+    }
+
+    /** A small download-speed sparkline, newest sample at the right edge. */
+    function DownloadSparkline({ values }) {
+      const width = 44
+      const height = 16
+      const visible = (Array.isArray(values) ? values : [])
+        .filter(value => typeof value === 'number' && Number.isFinite(value))
+        .slice(-HISTORY_LENGTH)
+      if (visible.length === 0) return h('span', { style: { width: `${width}px`, height: `${height}px`, flex: 'none' } })
+      const max = Math.max(1, ...visible)
+      const step = width / (HISTORY_LENGTH - 1)
+      const points = visible.map((value, index) => {
+        const x = width - (visible.length - 1 - index) * step
+        const y = height - 1.5 - (Math.min(value, max) / max) * (height - 4)
+        return [x, y]
+      })
+      const outline = points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+      const area = `${outline} L${points[points.length - 1][0].toFixed(1)},${height} L${points[0][0].toFixed(1)},${height} Z`
+      const last = points[points.length - 1]
+      return h('svg', {
+        width: width,
+        height: height,
+        viewBox: `0 0 ${width} ${height}`,
+        'aria-hidden': true,
+        focusable: 'false',
+        style: { flex: 'none', display: 'block', overflow: 'visible' },
+      },
+      h('line', {
+        x1: 0, y1: height - 0.5, x2: width, y2: height - 0.5,
+        stroke: 'var(--dsw-alias-border-l2)', strokeWidth: 0.6, opacity: 0.7,
+      }),
+      visible.length > 1 && h('path', { d: area, fill: 'var(--dsw-alias-state-business-primary)', fillOpacity: 0.14 }),
+      visible.length > 1 && h('path', {
+        d: outline,
+        fill: 'none',
+        stroke: 'var(--dsw-alias-state-business-primary)',
+        strokeWidth: 1.4,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+      }),
+      h('circle', { cx: last[0], cy: last[1], r: 1.7, fill: 'var(--dsw-alias-state-business-primary)' }))
+    }
+
+    /** One connected volume: name, a proportional bar, and its rounded percent. */
+    function DiskMeter({ disk }) {
+      const percent = clampPercent(disk.percent)
+      const width = percent === null ? 0 : percent
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0 } },
+        h('span', {
+          style: { maxWidth: '96px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+        }, disk.name),
+        h('span', {
+          'aria-hidden': true,
+          style: {
+            display: 'inline-flex', flex: 'none', width: '28px', height: '5px',
+            overflow: 'hidden', borderRadius: '999px', background: 'var(--dsw-alias-border-l2)',
+          },
+        }, h('span', {
+          style: { display: 'block', height: '100%', width: `${width}%`, borderRadius: '999px', background: toneFor(percent) },
+        })),
+        h('span', { style: valueStyle }, formatPercent(disk.percent)))
+    }
+
+    // One shared observable snapshot: all slot occurrences subscribe to the
+    // same poller, so the Host route is fetched once a second in total.
+    let metrics = { status: 'loading', data: null, history: { cpu: [], download: [] } }
+    let lastSampleAt = 0
+    const metricListeners = new Set()
+    let stopMetricPoller = null
+
+    function publishMetrics(next) {
+      metrics = next
+      for (const listener of [...metricListeners]) listener()
+    }
+
+    function pushHistory(values, value) {
+      if (typeof value === 'number' && Number.isFinite(value)) values.push(value)
+      if (values.length > HISTORY_LENGTH) values.splice(0, values.length - HISTORY_LENGTH)
+    }
+
+    function startMetricPoller() {
+      let alive = true
+      let timer = 0
+      const run = async () => {
+        try {
+          const response = await fetch('/api/split-sessions/system-monitor', {
+            cache: 'no-store',
+            headers: { accept: 'application/json' },
+          })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const data = await response.json()
+          if (!alive) return
+          if (data !== null && data.ok === true) {
+            if (data.sampledAt !== lastSampleAt) {
+              lastSampleAt = data.sampledAt
+              pushHistory(metrics.history.cpu, data.cpu?.percent)
+              pushHistory(metrics.history.download, data.network?.downBytesPerSec)
+            }
+            publishMetrics({
+              status: 'ready',
+              data,
+              history: { cpu: [...metrics.history.cpu], download: [...metrics.history.download] },
+            })
+          } else if (metrics.data === null) {
+            publishMetrics({ status: data?.waiting === true ? 'loading' : 'error', data: null, history: metrics.history })
+          }
+        } catch (_error) {
+          if (alive && metrics.data === null) publishMetrics({ status: 'error', data: null, history: metrics.history })
+        }
+        if (alive) timer = window.setTimeout(run, 1000)
+      }
+      void run()
+      return () => {
+        alive = false
+        window.clearTimeout(timer)
+      }
+    }
+
+    function subscribeMetrics(listener) {
+      metricListeners.add(listener)
+      if (metricListeners.size === 1) stopMetricPoller = startMetricPoller()
+      return () => {
+        metricListeners.delete(listener)
+        if (metricListeners.size === 0 && stopMetricPoller !== null) {
+          stopMetricPoller()
+          stopMetricPoller = null
+        }
+      }
+    }
+
+    const getMetricsSnapshot = () => metrics
+
+    function useMetrics() {
+      return React.useSyncExternalStore(subscribeMetrics, getMetricsSnapshot, getMetricsSnapshot)
+    }
+
+    /** Turn the latest snapshot into the data the common graphical view needs. */
+    function describe(snapshot, t) {
+      const data = snapshot.data
+      if (data === null || data.ok !== true) {
+        const text = snapshot.status === 'error' ? t('monitorUnavailable') : t('monitorLoading')
+        return { ready: false, text, label: text }
+      }
+
+      const cpu = clampPercent(data.cpu?.percent)
+      const memory = clampPercent(data.memory?.percent)
+      const down = typeof data.network?.downBytesPerSec === 'number' && Number.isFinite(data.network.downBytesPerSec)
+        ? data.network.downBytesPerSec
+        : null
+      const load = typeof data.load1 === 'number' && Number.isFinite(data.load1) ? data.load1.toFixed(2) : '--'
+      const disks = Array.isArray(data.disks) ? data.disks : []
+
+      const diskLabel = disks.length === 0
+        ? '--'
+        : disks.map(disk => `${disk.name} ${formatPercent(disk.percent)}`).join('，')
+      return {
+        ready: true,
+        cpu,
+        memory,
+        down,
+        load,
+        disks,
+        memoryDetail: `${formatBytes(data.memory?.usedBytes)} / ${formatBytes(data.memory?.totalBytes)}`,
+        label: `${t('monitorLabel')}：CPU ${formatPercent(cpu)}，${t('memory')} ${formatPercent(memory)}（${formatBytes(data.memory?.usedBytes)} / ${formatBytes(data.memory?.totalBytes)}），${t('downWindow')} ${formatRate(down)}，${t('disks')} ${diskLabel}，${t('load')} ${load}`,
+      }
+    }
+
+    /** The shared graphical readout body. */
+    function MonitorContents(props) {
+      const snapshot = props.snapshot
+      const t = props.t
+      const info = describe(snapshot, t)
+      if (!info.ready) return info.text
+
+      const firstRow = h('span', { style: rowStyle },
+        h('span', { style: groupStyle },
+          h(Gauge, { value: info.cpu }),
+          h('span', null, t('cpu')),
+          h('span', { style: valueStyle }, formatPercent(info.cpu))),
+        h('span', { style: groupStyle },
+          h(Gauge, { value: info.memory }),
+          h('span', null, t('memory')),
+          h('span', { style: valueStyle }, formatPercent(info.memory))),
+        h('span', { style: groupStyle },
+          h(DownloadSparkline, { values: snapshot.history?.download }),
+          h('span', { style: valueStyle }, `↓ ${formatRate(info.down)}`)))
+      const secondRow = info.disks.length > 0 && h('span', { style: rowStyle },
+        h('span', { style: groupStyle },
+          h('span', null, t('disks')),
+          info.disks.map(disk => h(DiskMeter, { key: disk.path ?? disk.name, disk }))))
+      return h(React.Fragment, null, firstRow, secondRow)
+    }
+
+    function MonitorReadout(props) {
+      const snapshot = useMetrics()
+      const info = describe(snapshot, props.t)
+      return h('span', {
+        className: 'dsh-system-monitor',
+        'data-dsh-system-monitor': '',
+        'aria-label': info.label,
+        title: info.label,
+        style: monitorStyle,
+      }, h(MonitorContents, { snapshot, t: props.t }))
+    }
+
+    /**
+     * Fallback for the other main panels (Plugins, Schedules, …) where there is
+     * no common header-utility slot. The macOS frame leaves the top strip clear
+     * for these pages, so the compact readout floats in the window's top-right.
+     */
+    function SystemMonitorCorner(props) {
+      const panelId = typeof props.usePanelInfo === 'function'
+        ? props.usePanelInfo(info => info.activePanelId)
+        : null
+      const snapshot = useMetrics()
+      if (panelId === null || panelId === 'conversation' || panelId === 'split-sessions') return null
+      const info = describe(snapshot, props.t)
+      return h('span', {
+        className: 'dsh-system-monitor dsh-system-monitor--corner',
+        'data-dsh-system-monitor': '',
+        'aria-label': info.label,
+        title: info.label,
+        style: { ...monitorStyle, position: 'fixed', top: '12px', right: '18px' },
+      }, h(MonitorContents, { snapshot, t: props.t }))
+    }
+
+    // ── Integrated centered clock ───────────────────────────────────────────
+    /** Full-width, pointer-transparent layer that keeps the time truly centered. */
+    const centerLayerStyle = {
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      display: 'flex',
+      justifyContent: 'center',
+      alignItems: 'flex-start',
+      pointerEvents: 'none',
+      userSelect: 'none',
+    }
+
+    const clockStyle = {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      height: '40px',
+      boxSizing: 'border-box',
+      marginTop: '6px',
+      padding: '0 8px',
+      color: 'var(--dsw-alias-label-secondary)',
+      fontSize: '30px',
+      fontWeight: 500,
+      fontVariantNumeric: 'tabular-nums',
+      letterSpacing: '0.02em',
+      lineHeight: '36px',
+      whiteSpace: 'nowrap',
+      pointerEvents: 'none',
+      userSelect: 'none',
+    }
+
+    const pad2 = (value) => String(value).padStart(2, '0')
+
+    /** The clock's visible text is always the 24-hour local time, HH:MM:SS. */
+    function formatTime(date) {
+      return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+    }
+
+    /**
+     * Re-render on each second boundary (with a tiny post-boundary buffer so
+     * the clock never reads the previous second). Visibility and focus
+     * changes resync a timer that a suspended renderer might have delayed.
+     */
+    function useSecondClock() {
+      const [now, setNow] = React.useState(() => new Date())
+
+      React.useEffect(() => {
+        let timer = 0
+
+        const tick = () => {
+          const current = new Date()
+          setNow(current)
+          timer = window.setTimeout(tick, 1000 - current.getMilliseconds() + 20)
+        }
+        const restart = () => {
+          window.clearTimeout(timer)
+          tick()
+        }
+        const onVisibility = () => {
+          if (document.visibilityState === 'visible') restart()
+        }
+
+        timer = window.setTimeout(tick, 1000 - Date.now() % 1000 + 20)
+        document.addEventListener('visibilitychange', onVisibility)
+        window.addEventListener('focus', restart)
+        return () => {
+          window.clearTimeout(timer)
+          document.removeEventListener('visibilitychange', onVisibility)
+          window.removeEventListener('focus', restart)
+        }
+      }, [])
+
+      return now
+    }
+
+    function CenteredClock(props) {
+      const now = useSecondClock()
+      const time = formatTime(now)
+      const label = typeof props.t === 'function' ? props.t('clockLabel') : undefined
+      return h('div', {
+        style: centerLayerStyle,
+        'data-dsh-sidebar-clock-center': '',
+      }, h('time', {
+        className: 'dsh-sidebar-clock',
+        dateTime: now.toISOString(),
+        'aria-label': label ? `${label} ${time}` : time,
+        'data-dsh-sidebar-clock': '',
+        style: clockStyle,
+      }, time))
+    }
+
     function apply(ctx) {
       services = ctx
       ctx.effect(() => ctx.locale.register(NS, dictionaries), 'split-sessions: dictionaries')
@@ -634,6 +1089,39 @@ window.__ModuleLoader__.load({
         label: () => t('entry'),
         locale: NS,
       }, SplitIcon))
+
+      // Clock and system performance are built into this one bundle. The
+      // standalone sidebar-clock and system-monitor plugins are no longer
+      // required (and should be disabled to avoid duplicate slots).
+      ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+        name: 'conversation.session.header.utilities',
+        id: 'system-monitor',
+        order: 9990,
+        label: () => t('monitorLabel'),
+        locale: NS,
+      }, MonitorReadout))
+
+      ctx.slots.inject('split-sessions.pagebar', () => ctx.slots.register({
+        name: 'split-sessions.pagebar',
+        id: 'system-monitor',
+        order: 10,
+        label: () => t('monitorLabel'),
+        locale: NS,
+      }, MonitorReadout))
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'system-monitor',
+        order: 210,
+        locale: NS,
+      }, SystemMonitorCorner))
+
+      ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'sidebar-clock',
+        order: 200,
+        locale: NS,
+      }, CenteredClock))
     }
 
     return {

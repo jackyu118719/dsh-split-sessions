@@ -1,8 +1,8 @@
 {
   "name": "dsh-split-sessions",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
-  "description": "A DeepSeek Harness plugin that shows the two most recently updated conversations side by side, each with a working composer and view tabs.",
+  "description": "A DeepSeek Harness plugin with two recent conversations side by side, an integrated top-center clock and a live system-performance readout (CPU, memory, download speed, disks).",
   "license": "MIT",
   "author": "jackyu118719",
   "homepage": "https://github.com/jackyu118719/dsh-split-sessions#readme",
@@ -18,7 +18,9 @@
     "dsh-bundle",
     "deepseek-harness",
     "split-sessions",
-    "side-by-side"
+    "side-by-side",
+    "system-monitor",
+    "clock"
   ],
   "exports": {
     ".": "./index.js",

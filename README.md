@@ -24,6 +24,18 @@ ordinary conversations side by side.
   separated by a 10px almost-transparent divider.
 - The normal conversation title-bar actions (rename, fork, etc.) are not
   duplicated inside the columns; use **单栏打开** for that full view.
+- An integrated **top-center clock** shows local time as 24-hour `HH:MM:SS`
+  in 30px type. It stays centered whether the sidebar is expanded or
+  collapsed and on every main page.
+- An integrated **system-performance readout** lives in the top-right (split
+  page bar, conversation header, and the top-right corner of other main
+  panels). It has CPU and memory ring gauges, a 24-second download-speed
+  sparkline, and a usage bar for every connected disk (for example
+  Macintosh HD and attached volumes). It refreshes about once a second; upload
+  speed is not shown. The Host samples locally and serves the snapshot from
+  `GET /api/split-sessions/system-monitor`; nothing leaves the machine.
+- Clock and performance display are part of this bundle. Separate
+  `sidebar-clock` or `system-monitor` plugins are not required.
 - The plugin does not save conversation data or send anything off the machine.
 
 ## Requirements
@@ -53,8 +65,8 @@ No configuration is required.
 | File | Purpose |
 | --- | --- |
 | `cordis.patch.yml` | Inserts the bundle's one plugin row. |
-| `index.js` | Host half; no Host-side behaviour. |
-| `client.js` | Browser half: sidebar entry, split panel, session bindings and embedded conversation content. |
+| `index.js` | Host half: local performance sampling and the `/api/split-sessions/system-monitor` JSON route. |
+| `client.js` | Browser half: sidebar entry, split panel, session bindings, embedded conversation content, centered clock, and graphical performance monitor. |
 | `locale/*.json` | Plugin Manager title and description. |
 | `icon.svg` | Plugin Manager artwork. |
 
