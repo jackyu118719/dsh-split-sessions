@@ -466,17 +466,53 @@ window.__ModuleLoader__.load({
       return props.renderSlot('conversation.session', { view: React.useContext(PaneViewContext) })
     }
 
+    /**
+     * Render the shipped session-panel toggle inside this pane's custom header.
+     * The slot runtime normally injects its state observers and actions; read
+     * the registered entry's public injection and adapt its observable hooks
+     * here, so both panes drive the same real session-panel state.
+     */
+    function SplitSessionPanelToggle({ entry, sessionId, useMediaQuery }) {
+      const injected = React.useMemo(() => entry.inject(sessionId), [entry, sessionId])
+      const hooks = React.useMemo(() => {
+        const wrap = source => selector => React.useSyncExternalStore(
+          source.subscribe,
+          () => selector(source.getSnapshot()),
+        )
+        return {
+          useDockable: wrap(injected.hooks.dockable),
+          useVisibility: wrap(injected.hooks.visibility),
+          useIsland: wrap(injected.hooks.island),
+        }
+      }, [injected])
+      const t = services.locale.bind('sessionPanel')
+      return h(entry.component, {
+        sessionId,
+        useMediaQuery,
+        ...hooks,
+        toggle: injected.toggle,
+        watchIsland: injected.watchIsland,
+        renderSlot: () => null,
+        t,
+      })
+    }
+
     /** The two-column page's per-session body: pane header + stock Conversation Content. */
     function SplitPaneConversation(props) {
       const {
         index, eligible, onChoose, sessionId,
-        useSession, useConversation, useSessions, renderFactorySlot, t,
+        useSession, useConversation, useSessions, renderFactorySlot, useMediaQuery, t,
       } = props
       const session = useSession(value => value)
       const conversation = useConversation(value => value)
       const title = useSessions(state => state.byId[sessionId]?.displayTitle) ?? sessionId
       const running = useSession(value => value.running)
       const tabs = useConversationViewTabs()
+      const panelToggleEntry = React.useMemo(
+        () => services.slots.entries('conversation.session.header.utilities')
+          .find(entry => entry.options.id === 'session-panel'),
+        [],
+      )
       const [viewChoice, setViewChoice] = React.useState(null)
       const chosen = viewChoice !== null && viewChoice.sessionId === sessionId ? viewChoice.view : null
       const stored = React.useMemo(() => readStoredView(sessionId), [sessionId])
@@ -520,6 +556,11 @@ window.__ModuleLoader__.load({
           onChange: (event) => { onChoose(index, event.currentTarget.value) },
         }, eligible.map(summary => h('option', { key: summary.id, value: summary.id }, summary.displayTitle))),
         running && h('span', { className: 'dsh-split-sessions__running' }, t('running')),
+        panelToggleEntry && h(SplitSessionPanelToggle, {
+          entry: panelToggleEntry,
+          sessionId,
+          useMediaQuery: typeof useMediaQuery === 'function' ? useMediaQuery : () => false,
+        }),
         h('button', {
           type: 'button',
           className: 'dsh-split-sessions__single',
@@ -1366,6 +1407,50 @@ window.__ModuleLoader__.load({
           publishBalance({ status: 'signedout' })
         }
       })
+
+      // In the single-column conversation header, the panel toggle is the
+      // first utility by registration order. CSS flex `order` moves it to
+      // directly before the context-menu ellipsis without touching the
+      // shipped slot registration or losing its original state.
+      ctx.effect(() => {
+        let applying = false
+        const place = () => {
+          if (applying) return
+          applying = true
+          try {
+            for (const toggle of document.querySelectorAll('[data-session-panel-toggle]')) {
+              let parent = toggle.parentElement
+              for (let up = 0; parent !== null && up < 6
+                && !(typeof parent.className === 'string' && parent.className.includes('headerUtilities')); up += 1) {
+                parent = parent.parentElement
+              }
+              if (parent === null || !(typeof parent.className === 'string' && parent.className.includes('headerUtilities'))) continue
+              if (parent.querySelector('[data-context-menu-trigger]') === null) continue
+              let toggleItem = toggle
+              while (toggleItem !== parent) {
+                if (toggleItem.style.order !== '1') toggleItem.style.order = '1'
+                toggleItem = toggleItem.parentElement
+              }
+              let moreItem = parent.querySelector('[data-context-menu-trigger]')
+              while (moreItem !== parent) {
+                if (moreItem.style.order !== '2') moreItem.style.order = '2'
+                moreItem = moreItem.parentElement
+              }
+            }
+          } finally {
+            applying = false
+          }
+        }
+        place()
+        const observer = new MutationObserver(place)
+        observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style'],
+        })
+        return () => observer.disconnect()
+      }, 'split-sessions: session panel toggle before more actions')
     }
 
     return {

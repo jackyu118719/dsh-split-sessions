@@ -1,6 +1,6 @@
 {
   "name": "dsh-split-sessions",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "description": "A DeepSeek Harness plugin with two recent conversations side by side, an integrated top-center clock, a live system-performance readout, and the DeepSeek account balance beside the user name.",
   "license": "MIT",
