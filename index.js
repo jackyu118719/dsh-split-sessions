@@ -53,9 +53,11 @@ function cpuUsage(previous, current) {
 }
 
 /**
- * Memory used follows the familiar macOS "active + wired + compressed" view.
- * vm_stat gives those counters in pages; purgeable pages are reusable cache and
- * are removed. If vm_stat is unavailable, fall back to Node's os.freemem().
+ * Match the "Memory Used" headline shown by macOS Activity Monitor: total RAM
+ * minus `Pages free` and the reclaimable file-backed cache. This is the value
+ * that agrees with Activity Monitor's memory tab to rounding (for example
+ * 10.86 GB of 24 GB); it avoids treating the OS file cache as occupied memory.
+ * If vm_stat is unavailable, fall back to Node's os.freemem().
  */
 async function readMemory() {
   const totalBytes = os.totalmem()
@@ -73,10 +75,11 @@ async function readMemory() {
         if (Number.isFinite(value)) pages.set(match[1].trim().toLowerCase(), value)
       }
       const count = (name) => pages.get(name) ?? 0
-      const usedPages = count('pages active')
-        + count('pages wired down')
-        + count('pages occupied by compressor')
-        - count('pages purgeable')
+      const totalPages = Math.floor(totalBytes / pageSize)
+      const usedPages = pages.has('file-backed pages')
+        ? totalPages - count('pages free') - count('file-backed pages')
+        : count('pages active') + count('pages wired down')
+          + count('pages occupied by compressor') - count('pages purgeable')
       if (usedPages > 0) usedBytes = Math.min(totalBytes, usedPages * pageSize)
     } catch (_error) {
       // Keep the os.freemem() fallback.

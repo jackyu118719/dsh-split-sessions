@@ -36,7 +36,9 @@ ordinary conversations side by side.
   sparkline, and a usage bar for every connected disk (for example
   Macintosh HD and attached volumes). It refreshes about once a second; upload
   speed is not shown. The Host samples locally and serves the snapshot from
-  `GET /api/split-sessions/system-monitor`; nothing leaves the machine.
+  `GET /api/split-sessions/system-monitor`; nothing leaves the machine. The
+  memory percentage follows Activity Monitor's **Memory Used** definition:
+  total RAM minus free pages and the reclaimable file-backed cache.
 - A small **余额 / Balance** readout sits immediately to the right of the
   signed-in account name at the bottom-left. It sums recharged and granted
   wallets from the account balance API, uses the wallet currency symbol, and
