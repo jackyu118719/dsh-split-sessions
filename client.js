@@ -46,13 +46,14 @@ window.__ModuleLoader__.load({
         monitorLoading: 'Reading system stats…',
         monitorUnavailable: 'System stats unavailable',
         clockLabel: 'Current time',
-        balanceLabel: 'DeepSeek balance',
+        balanceLabel: 'Balance',
         balanceLoading: 'loading…',
         balanceSignedOut: 'not signed in',
         balanceUnavailable: 'unavailable',
         balanceRecharge: 'Recharged',
         balanceBonus: 'Grant',
         balanceUpdated: 'refreshes every 10 min',
+        balanceTopUpHint: 'Open the top-up page',
       },
       zh: {
         entry: '双栏会话',
@@ -77,13 +78,14 @@ window.__ModuleLoader__.load({
         monitorLoading: '正在读取性能数据…',
         monitorUnavailable: '性能数据暂不可用',
         clockLabel: '当前时间',
-        balanceLabel: 'DeepSeek 余额',
+        balanceLabel: '余额',
         balanceLoading: '读取中…',
         balanceSignedOut: '未登录',
         balanceUnavailable: '暂不可用',
         balanceRecharge: '充值',
         balanceBonus: '赠金',
         balanceUpdated: '每 10 分钟刷新',
+        balanceTopUpHint: '点击打开充值页面',
       },
     }
 
@@ -1084,6 +1086,7 @@ window.__ModuleLoader__.load({
     let balanceSnapshot = { status: 'loading' }
     let balanceRequest = null
     let balanceLastAttempt = 0
+    let balanceTopUpUrl = ''
 
     const getBalanceSnapshot = () => balanceSnapshot
 
@@ -1136,6 +1139,8 @@ window.__ModuleLoader__.load({
       balanceLastAttempt = Date.now()
       balanceRequest = (async () => {
         try {
+          const view = ctx.accountUi.getSnapshot()?.view
+          if (typeof view?.links?.topUpUrl === 'string') balanceTopUpUrl = view.links.topUpUrl
           const metadata = ctx.accountUi.clientMetadata(ctx.locale.getSnapshot().active)
           const result = await ctx.remote.account.getBalance(metadata)
           if (!result || result.ok !== true) throw new Error('DeepSeek balance request failed')
@@ -1246,14 +1251,26 @@ window.__ModuleLoader__.load({
           ? t('balanceSignedOut')
           : state.status === 'error' ? t('balanceUnavailable') : t('balanceLoading')
       const detail = state.status === 'ready'
-        ? `${t('balanceRecharge')} ${state.paidText} · ${t('balanceBonus')} ${state.bonusText} · ${t('balanceUpdated')}`
+        ? `${t('balanceRecharge')} ${state.paidText} · ${t('balanceBonus')} ${state.bonusText} · ${t('balanceUpdated')} · ${t('balanceTopUpHint')}`
         : t('balanceLabel')
+      const topUpUrl = balanceTopUpUrl || services?.accountUi?.getSnapshot()?.view?.links?.topUpUrl || ''
+      const actionable = state.status === 'ready' && topUpUrl.length > 0
+      const activate = (event) => {
+        if (!actionable) return
+        event.preventDefault()
+        event.stopPropagation()
+        window.open(topUpUrl, '_blank', 'noopener,noreferrer')
+      }
       return createPortal(h('span', {
         'data-dsh-deepseek-balance': '',
         'data-balance-status': state.status,
-        'aria-label': `${t('balanceLabel')} ${text}`,
+        'aria-label': `${t('balanceLabel')} ${text}${actionable ? ` — ${t('balanceTopUpHint')}` : ''}`,
         title: detail,
-        style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flex: 'none', whiteSpace: 'nowrap' },
+        onClick: activate,
+        style: {
+          display: 'inline-flex', alignItems: 'center', gap: '4px', flex: 'none',
+          whiteSpace: 'nowrap', cursor: actionable ? 'pointer' : 'default',
+        },
       }, h('span', { style: balanceLabelStyle }, t('balanceLabel')),
         h('span', { style: balanceAmountStyle }, text)), host)
     }
@@ -1342,6 +1359,7 @@ window.__ModuleLoader__.load({
       }, 'split-sessions: deepseek balance refresh')
 
       ctx.on('account-ui/change', state => {
+        if (typeof state?.view?.links?.topUpUrl === 'string') balanceTopUpUrl = state.view.links.topUpUrl
         if (state?.view?.status === 'credential-stored' && balanceSnapshot.status !== 'ready') {
           if (Date.now() - balanceLastAttempt > 30000) void refreshDeepSeekBalance(ctx, t)
         } else if (state?.view?.status === 'signed-out' && balanceSnapshot.status !== 'signedout') {

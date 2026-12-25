@@ -34,11 +34,12 @@ ordinary conversations side by side.
   Macintosh HD and attached volumes). It refreshes about once a second; upload
   speed is not shown. The Host samples locally and serves the snapshot from
   `GET /api/split-sessions/system-monitor`; nothing leaves the machine.
-- A small **DeepSeek balance** readout sits immediately to the right of the
+- A small **余额 / Balance** readout sits immediately to the right of the
   signed-in account name at the bottom-left. It sums recharged and granted
   wallets from the account balance API, uses the wallet currency symbol, and
   refreshes every 10 minutes (with a first read on load). It is hidden while
-  the sidebar is a narrow icon rail or signed out.
+  the sidebar is a narrow icon rail or signed out. Clicking it opens the
+  DeepSeek top-up page in a new browser tab.
 - Clock and performance display are part of this bundle. Separate
   `sidebar-clock` or `system-monitor` plugins are not required.
 - The plugin does not save conversation data or send anything off the machine.
