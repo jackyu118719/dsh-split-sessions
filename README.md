@@ -51,8 +51,8 @@ ordinary conversations side by side.
 
 ## Requirements
 
-DeepSeek Harness `0.3.0-rc.5` (desktop/web composition). The manifest declares
-`engines.dsh: ^0.3.0-rc.5`.
+DeepSeek Harness `0.4.0-alpha.2` (desktop/web composition). The manifest declares
+`engines.dsh: ^0.4.0-alpha.2`.
 
 ## Install
 

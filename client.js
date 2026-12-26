@@ -1428,7 +1428,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiConversation', 'remote', 'remote.account', 'accountUi'],
+      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiConversation', 'remote', 'remote:account', 'accountUi'],
       apply,
     }
   },
