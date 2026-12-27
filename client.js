@@ -29,6 +29,8 @@ window.__ModuleLoader__.load({
         hint: 'The two most recently updated conversations, side by side.',
         choose: 'Session shown in this column',
         single: 'Open single view',
+        openSplit: 'Split view',
+        openSplitHint: 'Open split sessions',
         running: 'Running',
         loading: 'Loading session…',
         needTwo: 'No second recent session yet',
@@ -60,6 +62,8 @@ window.__ModuleLoader__.load({
         hint: '最近更新的两个会话，左右并排显示。',
         choose: '这一栏显示的会话',
         single: '单栏打开',
+        openSplit: '双栏',
+        openSplitHint: '打开双栏会话',
         running: '运行中',
         loading: '正在加载会话…',
         needTwo: '还没有第二个最近会话',
@@ -1290,6 +1294,32 @@ window.__ModuleLoader__.load({
         h('span', { style: balanceAmountStyle }, text)), host)
     }
 
+    /** Single-column header button that opens the split-sessions main panel. */
+    function OpenSplitButton(props) {
+      const t = props.t
+      return h('button', {
+        type: 'button',
+        'data-dsh-split-open': '',
+        'aria-label': t('openSplitHint'),
+        title: t('openSplitHint'),
+        onClick: () => services.layout.selectPanel(PANEL_ID),
+        style: {
+          flex: 'none',
+          height: '26px',
+          padding: '0 8px',
+          border: '1px solid var(--dsw-alias-border-l2)',
+          borderRadius: '7px',
+          background: 'transparent',
+          color: 'var(--dsw-alias-label-secondary)',
+          font: 'inherit',
+          fontSize: '12px',
+          lineHeight: '18px',
+          whiteSpace: 'nowrap',
+          cursor: 'pointer',
+        },
+      }, t('openSplit'))
+    }
+
     function apply(ctx) {
       services = ctx
       ctx.effect(() => ctx.locale.register(NS, dictionaries), 'split-sessions: dictionaries')
@@ -1328,6 +1358,14 @@ window.__ModuleLoader__.load({
         label: () => t('monitorLabel'),
         locale: NS,
       }, MonitorReadout))
+
+      ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+        name: 'conversation.session.header.utilities',
+        id: 'open-split-sessions',
+        order: 9991,
+        label: () => t('openSplit'),
+        locale: NS,
+      }, OpenSplitButton))
 
       ctx.slots.inject('split-sessions.pagebar', () => ctx.slots.register({
         name: 'split-sessions.pagebar',
@@ -1428,7 +1466,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiConversation', 'remote', 'remote:account', 'accountUi'],
+      inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiConversation', 'layout', 'remote', 'remote:account', 'accountUi'],
       apply,
     }
   },

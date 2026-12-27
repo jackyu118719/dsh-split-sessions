@@ -16,6 +16,8 @@ ordinary conversations side by side.
   column's tab changes only that column's view.
 - **单栏打开 / Open single view** opens that column's session in the normal
   conversation page.
+- In the ordinary single-column conversation, a **双栏 / Split view** button in
+  the top-right header utilities opens the split-sessions page directly.
 - Each column shows the built-in **会话面板 / session panel** toggle directly
   left of **单栏打开**. In the normal single-column conversation header the
   same toggle is placed directly left of the **更多操作** ellipsis. Both
